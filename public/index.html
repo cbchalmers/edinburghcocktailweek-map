@@ -627,7 +627,7 @@ function hoursDetails(h) {
 }
 
 // ---- cocktail photos (served from ECW's image CDN, sized with ?format=)
-const photoUrl = (u, w) => u ? `${u}?format=${w}w` : "";
+const photoUrl = (u, w) => u ? `${esc(u)}?format=${w}w` : "";
 
 // ---- distance from the viewer
 let me = null;              // {lat, lng} once located

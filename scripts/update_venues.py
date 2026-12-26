@@ -71,6 +71,7 @@ AREAS = {
 LEGEND = {"VE", "AC", "DF", "NA"}
 TAG_LINE = re.compile(r"^[A-Z]{2}([,.]\s*[A-Z]{2})*,?$")
 POSTCODE = re.compile(r"(EH\d+\s*\d[A-Z]{2})$")
+PHOTO_URL = re.compile(r"https://images\.squarespace-cdn\.com/[^\s\"'<>]+")  # ECW's image host, and nothing that could break out of an HTML attribute
 
 # Typos in the source listings: address text fixes, and which geocoder to trust.
 ADDRESS_FIXES = {"EH21EE": "EH2 1EE", "Lothain": "Lothian", "Henderson Street EH22 2HE": "Henderson Street, Leith",
@@ -354,12 +355,16 @@ def geocode(rows, cache):
 # ---- checks before saving
 
 def check_rows(rows):
-    """Stop if a block was misread. A line missing from the source page shifts the rest, so tags land in a text field."""
+    """Stop if a block was misread, or a photo isn't a plain address on ECW's image host.
+    A line missing from the source page shifts the rest, so tags land in a text field."""
     for r in rows:
         for field in ("name", "raw_address", "cocktail", "ingredients"):
             if TAG_LINE.match(r[field]) or not r[field].strip():
                 raise SystemExit(f"A listing was misread near {r['name']!r}: found {r[field]!r} where the {field.replace('raw_', '')} should be. "
                                  "Check that part of the ECW page. Nothing was saved.")
+        if r["photo"] and not PHOTO_URL.fullmatch(r["photo"]):
+            raise SystemExit(f"Unexpected photo address for {r['name']!r}: {r['photo']!r}. "
+                             "Check that part of the ECW page. Nothing was saved.")
 
 
 def measures(data):
