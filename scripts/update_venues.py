@@ -72,6 +72,8 @@ LEGEND = {"VE", "AC", "DF", "NA"}
 TAG_LINE = re.compile(r"^[A-Z]{2}([,.]\s*[A-Z]{2})*,?$")
 POSTCODE = re.compile(r"(EH\d+\s*\d[A-Z]{2})$")
 PHOTO_URL = re.compile(r"https://images\.squarespace-cdn\.com/[^\s\"'<>]+")  # ECW's image host, and nothing that could break out of an HTML attribute
+# Terminal control codes and text-direction overrides, which could hide or disguise lines in this script's output
+CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")
 
 # Typos in the source listings: address text fixes, and which geocoder to trust.
 ADDRESS_FIXES = {"EH21EE": "EH2 1EE", "Lothain": "Lothian", "Henderson Street EH22 2HE": "Henderson Street, Leith",
@@ -95,7 +97,7 @@ def page_lines(path):
         u = re.search(r'data-src="([^"]+)"', m.group(0)) or re.search(r'\ssrc="([^"]+)"', m.group(0))
         return f"\n[[IMG]]{u.group(1)}\n" if u and "squarespace-cdn.com" in u.group(1) else "\n"
     s = re.sub(r"<img[^>]*>", img, s)
-    s = html.unescape(re.sub(r"<[^>]+>", "\n", s))
+    s = CONTROL.sub("", html.unescape(re.sub(r"<[^>]+>", "\n", s)))
     lines = [l.replace("\xa0", " ").replace("​", "").strip() for l in s.split("\n")]
     lines = [l for l in lines if l]
     end = lines.index("Newsletter Block") if "Newsletter Block" in lines else len(lines)
@@ -265,7 +267,8 @@ def osm_hours(venues):
                 best = (score, dist, e)
         if best and best[2]["tags"].get("opening_hours"):
             e = best[2]
-            out[v["id"]] = (e["tags"]["opening_hours"], f"https://www.openstreetmap.org/{e['type']}/{e['id']}")
+            text = " ".join(CONTROL.sub("", e["tags"]["opening_hours"]).split())
+            out[v["id"]] = (text, f"https://www.openstreetmap.org/{e['type']}/{e['id']}")
     return out
 
 
@@ -280,9 +283,11 @@ def attach_hours(venues):
         print(f"  OpenStreetMap hours lookup failed ({e}); using {len(osm)} cached entries")
     counts = {"manual": 0, "osm": 0, "none": 0}
     for v in venues:
-        if manual.get(v["id"], {}).get("opening_hours"):
+        by_hand = bool(manual.get(v["id"], {}).get("opening_hours"))
+        if by_hand:
             m = manual[v["id"]]
-            text, source, url = m["opening_hours"], "website", m.get("source")
+            source = "osm" if m.get("source_type") == "osm" else "website"
+            text, url = m["opening_hours"], m.get("source")
         elif v["id"] in osm:
             (text, url), source = osm[v["id"]], "osm"
         else:
@@ -290,6 +295,11 @@ def attach_hours(venues):
             continue
         week = parse_opening_hours(text, unlisted_closed=source != "website")
         if week is None:
+            # Anyone can edit OpenStreetMap, so its text is only shown once it's been copied into hours_manual.json
+            if not by_hand:
+                print(f"  OpenStreetMap hours left out, not in a format we can read: {v['name']}: {text}")
+                counts["none"] += 1
+                continue
             print(f"  hours not in the simple format, shown as text: {v['name']}: {text}")
         m = manual.get(v["id"], {}) if source == "website" else {}
         v["hours"] = dict(text=text, week=week, source=source, url=url, checked=m.get("checked"),
@@ -385,8 +395,12 @@ def check_against_current(new, accept):
     old = json.loads(OUT.read_text())
     a, b = ({v["id"]: v for v in d["venues"]} for d in (old, new))
     changed = [f"  - removed: {a[i]['name']}" for i in a if i not in b] + [f"  + added: {b[i]['name']}" for i in b if i not in a]
-    changed += [f"  ~ changed: {b[i]['name']} ({', '.join(k for k in sorted({*a[i], *b[i]}) if a[i].get(k) != b[i].get(k))})"
-                for i in b if i in a and a[i] != b[i]]
+    hours = lambda v: (v.get("hours") or {}).get("text") or "not listed"
+    for i in b:
+        if i in a and a[i] != b[i]:
+            changed.append(f"  ~ changed: {b[i]['name']} ({', '.join(k for k in sorted({*a[i], *b[i]}) if a[i].get(k) != b[i].get(k))})")
+            if hours(a[i]) != hours(b[i]):
+                changed += [f"      hours were: {hours(a[i])}", f"      hours now:  {hours(b[i])}"]
     print("\n".join(["Changes since the last refresh:", *(changed or ["  none"])]))
     was, now = measures(old), measures(new)
     drops = [f"  {k}: {was[k]} → {now[k]}" for k in was if now[k] < was[k] * (1 - MAX_DROP)]

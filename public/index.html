@@ -437,7 +437,8 @@ const store = {
 };
 // Saved bars used to be stored as positions in the signature list; convert those to ids once.
 const sigOrder = VENUES.filter(v => v.tier === "signature");
-const savedIds = store.get("ecw-saved", []).map(x => typeof x === "number" ? sigOrder[x]?.id : x).filter(Boolean);
+const stored = store.get("ecw-saved", []);
+const savedIds = (Array.isArray(stored) ? stored : []).map(x => typeof x === "number" ? sigOrder[x]?.id : x).filter(Boolean);
 const saved = new Set(savedIds.filter(id => byId.has(id)));
 // A bar can drop out of one data refresh and return in the next, so keep ids that aren't in the data.
 const savedElsewhere = savedIds.filter(id => !byId.has(id));

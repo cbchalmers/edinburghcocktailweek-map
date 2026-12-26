@@ -99,6 +99,11 @@
   "source_type": "official",
   "checked": "2026-10-04"
  },
+ "dublin-street-social-eh3-6nn": {
+  "opening_hours": "Tu 12:00-22:00; We-Sa 12:00+; Su 12:00-20:00",
+  "source": "https://www.openstreetmap.org/node/1782941207",
+  "source_type": "osm"
+ },
  "duck-and-waffle-eh1-3ae": {
   "opening_hours": "Su-Th 10:00-22:00; Fr,Sa 10:00-00:00",
   "source": "https://duckandwaffle.com/edinburgh/",
@@ -388,6 +393,11 @@
   "source_type": "third-party",
   "checked": "2026-10-04",
   "note": "Official site (vesselbars.co.uk) lists no hours"
+ },
+ "victoria-bar-eh6-6le": {
+  "opening_hours": "Open from 2pm 7 days a week",
+  "source": "https://www.openstreetmap.org/node/2425708229",
+  "source_type": "osm"
  },
  "vivien-eh3-6ny-prestige": {
   "opening_hours": "We,Th,Su 17:30-23:00; Fr,Sa 17:30-00:00; Mo,Tu off",
