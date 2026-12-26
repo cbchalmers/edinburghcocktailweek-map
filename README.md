@@ -10,8 +10,10 @@ lists the bars but has no map, so this site plots them.
 - The map can be maximised, and the bar list can be hidden. Areas in the list start folded.
 - The Cocktail Village at Festival Square has its own pin with opening times, pop-up bars and street food.
 - "Nearest to me" uses your location to sort bars by distance and show walking times.
-- You can search by bar, cocktail or ingredient.
+- You can search by bar, cocktail or ingredient. Accents and apostrophes don't matter.
+- If the map can't load, the bar list still works, with a directions link for each bar.
 - You can filter by list (Signature/Prestige), area, base spirit, style and flavour, and features (vegan alternative, accessible, dogs welcome, alcohol-free alternative). "Leave out" hides cocktails with egg white or foams, or with dairy, based on the listed ingredients.
+- Once the festival is over, a note says so and gives the next dates.
 - You can save bars to plan a night. Saved bars are stored in your browser.
 
 It's a static site with no build step. The map is
@@ -29,12 +31,14 @@ public/
   data/venues.json    bars, cocktails, coordinates, Cocktail Village (generated)
   data/basemap.json   simplified streets/parks/water/coastline (generated)
   fonts/              Noto Sans glyphs (PBF) for map labels
+  _headers            cache and security headers on Cloudflare
 scripts/
   update_venues.py    scrape the ECW pages + geocode → venues.json
   geocache.json       address → [lat, lng]; edit to correct a pin by hand
   hours_manual.json   opening hours researched from bars' own websites (wins over OpenStreetMap)
   build_basemap.py    fetch OSM data via Overpass → basemap.json
-vercel.json           serves public/ as-is
+wrangler.jsonc        Cloudflare Workers config: serves public/ as-is
+vercel.json           the same for Vercel, until the move to Cloudflare is finished
 ```
 
 ## Run locally
@@ -48,10 +52,14 @@ python3 -m http.server 4173 -d public
 If the bar list changes:
 
 ```bash
-python3 scripts/update_venues.py
+python3.14 scripts/update_venues.py
 ```
 
-This uses only the Python standard library. Addresses already in
+The script lists what changed. If a listing was misread, or a lot of bars or details have
+disappeared, it stops without saving anything. If a big drop is right, such as at the start of a new
+festival year, run it again with `--accept-changes`.
+
+The scripts need Python 3.14 and use only its standard library. Addresses already in
 `scripts/geocache.json` aren't looked up again. New ones are geocoded with
 postcodes.io and OpenStreetMap Nominatim, at about one per second. Known typos
 in the source listings are fixed in `ADDRESS_FIXES` and `PREFER_NOMINATIM` at
@@ -60,13 +68,21 @@ the top of the script. Check any new bars on the map after a refresh.
 The basemap rarely needs rebuilding:
 
 ```bash
-python3 scripts/build_basemap.py
+python3.14 scripts/build_basemap.py
 ```
 
 ## Deploy
 
-Import the repo in Vercel. `vercel.json` sets the output directory to `public`
-with no framework and no build command.
+The site is moving from Vercel to Cloudflare Workers (static assets only, no
+Worker script). To set it up in the Cloudflare dashboard:
+
+1. Go to Workers & Pages → Create application and connect this GitHub repo.
+2. Name the Worker `ecw-map`, to match `wrangler.jsonc`.
+3. Leave the build command empty and keep the deploy command as
+   `npx wrangler deploy`.
+
+Each push to `main` then deploys. Until the move is finished, Vercel deploys
+from `main` too, using `vercel.json`.
 
 ## Support
 

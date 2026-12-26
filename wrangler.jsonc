@@ -1,0 +1,8 @@
+{
+  // Cloudflare Workers, static assets only: there's no Worker script.
+  // "name" must match the Worker's name in the Cloudflare dashboard, or builds fail.
+  "name": "ecw-map",
+  "compatibility_date": "2026-12-26",
+  "workers_dev": true,
+  "assets": { "directory": "./public" }
+}

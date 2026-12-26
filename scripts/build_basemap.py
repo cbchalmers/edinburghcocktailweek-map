@@ -1,11 +1,11 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python3.14
 """Download streets, parks, water and coastline for central Edinburgh from the
 OpenStreetMap Overpass API, simplify them, and write public/data/basemap.json.
 
 The site draws this as its own vector basemap, so it needs no tile server.
 Map data © OpenStreetMap contributors (ODbL).
 
-Usage: python3 scripts/build_basemap.py
+Usage: python3.14 scripts/build_basemap.py
 """
 import json, math, urllib.parse, urllib.request
 from pathlib import Path
@@ -21,7 +21,7 @@ way["railway"="rail"](55.915,-3.26,55.99,-3.14);
 relation["leisure"="park"](55.915,-3.26,55.99,-3.14););out geom;"""
 req = urllib.request.Request("https://overpass-api.de/api/interpreter",
                              data=urllib.parse.urlencode({"data": QUERY}).encode(),
-                             headers={"User-Agent": "edinburghcocktailweek-map/1.0"})
+                             headers={"User-Agent": "ecw-map/1.0"})
 with urllib.request.urlopen(req, timeout=300) as r:
     els = json.load(r)["elements"]
 K=1e5

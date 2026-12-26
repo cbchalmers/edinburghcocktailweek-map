@@ -1,8 +1,12 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python3.14
 """Scrape the Edinburgh Cocktail Week bar lists and Cocktail Village details,
 geocode each bar and write public/data/venues.json.
 
-Usage: python3 scripts/update_venues.py
+Usage: python3.14 scripts/update_venues.py [--accept-changes]
+
+Nothing is saved until the new data passes check_rows() and check_against_current().
+A large drop (bars, hours, photos, tags) stops the run; if the drop is real, for
+example at the start of a new festival year, run again with --accept-changes.
 
 Sources:
   /signature-cocktails  £6 cocktails, grouped by area
@@ -34,7 +38,9 @@ import difflib
 import html
 import json
 import math
+import os
 import re
+import sys
 import time
 import urllib.parse
 import urllib.request
@@ -46,7 +52,7 @@ OUT = ROOT / "public" / "data" / "venues.json"
 CACHE = ROOT / "scripts" / "geocache.json"
 HOURS_MANUAL = ROOT / "scripts" / "hours_manual.json"
 OSM_HOURS_CACHE = ROOT / "scripts" / "hours_osm_cache.json"  # last good OSM lookup, used when Overpass is down
-UA = {"User-Agent": "edinburghcocktailweek-map/1.0 (+https://github.com/cbchalmers/edinburghcocktailweek-map)"}
+UA = {"User-Agent": "ecw-map/1.0 (+https://github.com/cbchalmers/edinburghcocktailweek-map)"}
 
 LISTS = [
     # (tier, path, price)
@@ -145,8 +151,8 @@ def fix_photo_swaps(rows):
 
 
 def parse_village(lines):
-    def after(prefix):
-        return next(l for l in lines if l.startswith(prefix) and l != "Open Menu")
+    def after(prefix, *default):
+        return next((l for l in lines if l.startswith(prefix) and l != "Open Menu"), *default)
 
     def bullet_list(heading):
         i = lines.index(heading)
@@ -157,7 +163,7 @@ def parse_village(lines):
         name="The Cocktail Village",
         address="Festival Square, Lothian Road EH3 9SR",
         intro=intro,
-        hours=after("Open "),
+        hours=after("Open ", None),  # ECW removes this line once the festival is over
         details=after("Inside there are"),
         popups=bullet_list("POP-UP BARS INCLUDE:"),
         food=bullet_list("STREET FOOD MARKET INCLUDES:"),
@@ -230,7 +236,11 @@ def osm_hours(venues):
         try:
             req = urllib.request.Request(endpoint, data=urllib.parse.urlencode({"data": OSM_POI_QUERY}).encode(), headers=UA)
             with urllib.request.urlopen(req, timeout=180) as r:
-                pois = json.load(r)["elements"]
+                reply = json.load(r)
+            # Overpass can report a timeout inside a successful reply, with some or all results missing
+            if reply.get("remark") or not reply["elements"]:
+                raise ValueError(reply.get("remark") or "no places returned")
+            pois = reply["elements"]
             break
         except Exception as e:
             last = e
@@ -259,11 +269,12 @@ def osm_hours(venues):
 
 
 def attach_hours(venues):
+    """Add hours to each venue. Returns the OSM lookup to save, or None if it came from the saved copy."""
     manual = json.loads(HOURS_MANUAL.read_text()) if HOURS_MANUAL.exists() else {}
     try:
-        osm = osm_hours(venues)
-        OSM_HOURS_CACHE.write_text(json.dumps(osm, indent=1, ensure_ascii=False, sort_keys=True) + "\n")
+        osm = fresh = osm_hours(venues)
     except Exception as e:  # Overpass is flaky; fall back to the last successful lookup
+        fresh = None
         osm = {k: tuple(v) for k, v in json.loads(OSM_HOURS_CACHE.read_text()).items()} if OSM_HOURS_CACHE.exists() else {}
         print(f"  OpenStreetMap hours lookup failed ({e}); using {len(osm)} cached entries")
     counts = {"manual": 0, "osm": 0, "none": 0}
@@ -284,6 +295,7 @@ def attach_hours(venues):
                           official=m.get("source_type", "official") == "official" if m else None, note=m.get("note"))
         counts["manual" if source == "website" else "osm"] += 1
     print(f"Hours: {counts['manual']} from bar websites, {counts['osm']} from OpenStreetMap, {counts['none']} not listed")
+    return fresh
 
 
 def slug(s):
@@ -320,7 +332,7 @@ def geocode(rows, cache):
     print(f"Geocoding {len(todo)} new addresses…")
     pcs = sorted({r["postcode"] for r in todo if r["postcode"]})
     res = json.loads(fetch("https://api.postcodes.io/postcodes", json.dumps({"postcodes": pcs}).encode(),
-                           {"Content-Type": "application/json"}))["result"]
+                           {"Content-Type": "application/json"}))["result"] if pcs else []
     by_pc = {q["query"]: (q["result"]["latitude"], q["result"]["longitude"]) for q in res if q["result"]}
     for r in todo:
         if r["address"] in cache:  # same address seen earlier in this loop
@@ -339,6 +351,60 @@ def geocode(rows, cache):
         print(f"  {r['name']}: {r['address']} → {cache[r['address']]}")
 
 
+# ---- checks before saving
+
+def check_rows(rows):
+    """Stop if a block was misread. A line missing from the source page shifts the rest, so tags land in a text field."""
+    for r in rows:
+        for field in ("name", "raw_address", "cocktail", "ingredients"):
+            if TAG_LINE.match(r[field]) or not r[field].strip():
+                raise SystemExit(f"A listing was misread near {r['name']!r}: found {r[field]!r} where the {field.replace('raw_', '')} should be. "
+                                 "Check that part of the ECW page. Nothing was saved.")
+
+
+def measures(data):
+    vs = data["venues"]
+    cs = [c for v in vs for c in v["cocktails"]]
+    return {"Signature bars": sum(v["tier"] == "signature" for v in vs), "Prestige bars": sum(v["tier"] == "prestige" for v in vs),
+            "cocktails": len(cs), "bars with hours": sum(bool(v.get("hours")) for v in vs),
+            "cocktails with photos": sum(bool(c["photo"]) for c in cs), "cocktails with tags": sum(bool(c["tags"]) for c in cs)}
+
+
+MAX_DROP = 0.1  # a bigger fall than this needs --accept-changes
+
+
+def check_against_current(new, accept):
+    """List what changed since the saved venues.json, and stop on a large drop."""
+    if not OUT.exists():
+        return
+    old = json.loads(OUT.read_text())
+    a, b = ({v["id"]: v for v in d["venues"]} for d in (old, new))
+    changed = [f"  - removed: {a[i]['name']}" for i in a if i not in b] + [f"  + added: {b[i]['name']}" for i in b if i not in a]
+    changed += [f"  ~ changed: {b[i]['name']} ({', '.join(k for k in sorted({*a[i], *b[i]}) if a[i].get(k) != b[i].get(k))})"
+                for i in b if i in a and a[i] != b[i]]
+    print("\n".join(["Changes since the last refresh:", *(changed or ["  none"])]))
+    was, now = measures(old), measures(new)
+    drops = [f"  {k}: {was[k]} → {now[k]}" for k in was if now[k] < was[k] * (1 - MAX_DROP)]
+    if drops and not accept:
+        raise SystemExit("\n".join(["Large drop since the last refresh:", *drops,
+                                    "Nothing was saved. If this is right, run again with --accept-changes."]))
+
+
+def save(files):
+    """Write every file to a temporary copy first, so an error part-way leaves the old ones in place."""
+    for path, text in files.items():
+        path.with_name(path.name + ".tmp").write_text(text)
+    for path in files:
+        os.replace(path.with_name(path.name + ".tmp"), path)
+
+
+def venues_json(data):
+    """Compact JSON with one bar per line, so a Git diff shows which bars changed."""
+    dump = lambda x: json.dumps(x, ensure_ascii=False, separators=(",", ":"))
+    head = dump({k: v for k, v in data.items() if k != "venues"})[:-1]
+    return head + ',"venues":[\n' + ",\n".join(map(dump, data["venues"])) + "\n]}\n"
+
+
 def main():
     cache = json.loads(CACHE.read_text()) if CACHE.exists() else {}
 
@@ -349,6 +415,7 @@ def main():
         for r in parsed:
             r.update(tier=tier, price=price, address=fix_address(r["raw_address"]))
         rows += parsed
+    check_rows(rows)
     geocode(rows, cache)
 
     venues = {}
@@ -375,9 +442,14 @@ def main():
         if not v["area"]:
             v["area"] = min(sig, key=lambda s: dist_m((v["lat"], v["lng"]), (s["lat"], s["lng"])))["area"]
 
-    attach_hours(venues)
+    fresh_osm = attach_hours(venues)
 
     village = parse_village(page_lines("/the-cocktail-village"))
+    if not village["hours"]:
+        village["hours"] = json.loads(OUT.read_text())["village"]["hours"] if OUT.exists() else None
+        if not village["hours"]:
+            raise SystemExit(f"No Cocktail Village hours on the ECW page, and none saved in {OUT.name} to reuse.")
+        print(f"  ⚠ Cocktail Village hours are missing from the ECW page; keeping the saved ones:\n    {village['hours']}")
     if village["address"] not in cache:
         cache[village["address"]] = list(nominatim("Festival Square, Edinburgh, UK") or VILLAGE_FALLBACK_LL)
     village["lat"], village["lng"] = cache[village["address"]]
@@ -388,9 +460,10 @@ def main():
     village["schedule"] = dict(start="2026-10-02", end="2026-10-11",
                                week=parse_opening_hours("Mo-Sa 12:00-23:00; Su 12:00-20:00"))
 
-    CACHE.write_text(json.dumps(cache, indent=1, ensure_ascii=False, sort_keys=True) + "\n")
-    OUT.write_text(json.dumps(dict(updated=datetime.date.today().isoformat(), village=village, venues=venues),
-                              ensure_ascii=False, separators=(",", ":")))
+    data = dict(updated=datetime.date.today().isoformat(), village=village, venues=venues)
+    check_against_current(data, accept="--accept-changes" in sys.argv[1:])
+    as_text = lambda x: json.dumps(x, indent=1, ensure_ascii=False, sort_keys=True) + "\n"
+    save({CACHE: as_text(cache), OUT: venues_json(data)} | ({OSM_HOURS_CACHE: as_text(fresh_osm)} if fresh_osm else {}))
     print(f"Wrote {len(venues)} venues ({sum(v['tier'] == 'prestige' for v in venues)} prestige) to {OUT}")
 
 

@@ -9,8 +9,8 @@
 <title>Edinburgh Cocktail Week 2026 Venues</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Figtree:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Figtree:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" media="print" onload="this.media='all'"><!-- "print" until loaded, so slow fonts don't hold up the page -->
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/maplibre-gl@6.23.1/dist/maplibre-gl.mjs">
 <style>
 /* Layout: full-height app — filter + venue list rail on the left, vector map of the city on the right; stacks map-over-list on phones. */
 :root{
@@ -18,7 +18,7 @@
   --accent:#a8234f; --accent-ink:#ffffff; --accent-soft:#f6e3ea;
   --land:#ece7e1; --road:#ffffff; --road-major:#f5d9a8; --road-casing:#d8cfc6; --path:#e6dcd2;
   --park:#d5e3c4; --water:#b9d3e0; --rail:#b8aeb0; --label:#6b5f63; --label-halo:#ece7e1;
-  --gold:#b8892b; --me:#1a73e8; --ctrl-filter:none; --open:#1e8a4c; --soon:#b8740f;
+  --gold:#b8892b; --me:#1a73e8; --ctrl-filter:none; --open:#17703c; --soon:#8a5609;
   --display:"Young Serif",Georgia,"Times New Roman",serif;
   --body:"Figtree",system-ui,-apple-system,"Segoe UI",sans-serif;
   --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
@@ -44,6 +44,7 @@ html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
 body{padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
 body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.45}
 *{box-sizing:border-box}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 button{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
@@ -58,6 +59,7 @@ h1 em{font-style:normal;color:var(--accent)}
 .source{margin:4px 0 0;font-size:.8rem;color:var(--muted)}
 .source a{color:var(--accent);font-weight:600}
 .source + .source{margin-top:2px}
+.finished{margin:0;padding:8px 12px;border-radius:10px;background:var(--accent-soft);font-size:.82rem}
 .coffee{display:inline-flex;align-items:center;gap:5px;text-decoration:none}
 .coffee:hover{text-decoration:underline}
 .coffee svg{width:15px;height:15px}
@@ -91,8 +93,9 @@ h1 em{font-style:normal;color:var(--accent)}
 .filters{display:flex;flex-direction:column;gap:10px}
 .fgroup{display:flex;flex-direction:column;gap:6px}
 .flabel{font-size:.7rem;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+.fnote{font-size:.75rem;color:var(--muted)}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
-.chip{border:1px solid var(--line);background:transparent;border-radius:999px;padding:4px 10px;font-size:.82rem;cursor:pointer;display:inline-flex;align-items:center;gap:6px;line-height:1.3}
+.chip{position:relative;border:1px solid var(--line);background:transparent;border-radius:999px;padding:4px 10px;font-size:.82rem;cursor:pointer;display:inline-flex;align-items:center;gap:6px;line-height:1.3}
 .chip:hover{border-color:var(--muted)}
 .chip[aria-pressed="true"]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
 .chip .dot{width:9px;height:9px;border-radius:50%;flex:none;box-shadow:0 0 0 1.5px var(--panel)}
@@ -110,7 +113,8 @@ h1 em{font-style:normal;color:var(--accent)}
 .tier{font-family:var(--mono);font-size:.64rem;letter-spacing:.04em;padding:1px 6px;border-radius:4px;background:color-mix(in srgb,var(--gold) 18%,transparent);color:var(--ink);border:1px solid color-mix(in srgb,var(--gold) 55%,transparent);margin-left:6px;vertical-align:2px;white-space:nowrap;font-weight:500}
 .dist{font-size:.78rem;color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
 .dist .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:0}
-.ck .dim{opacity:.45}
+.dim .thumb,.dim .pop-photo{opacity:.45}
+.nomatch{font-size:.75rem;font-style:italic;color:var(--muted);margin-top:2px}
 .ckrow{display:grid;grid-template-columns:1fr;gap:10px;align-items:start}
 .ckrow.has-thumb{grid-template-columns:64px 1fr}
 .cktext{min-width:0}
@@ -149,7 +153,9 @@ h1 em{font-style:normal;color:var(--accent)}
 .village-card{margin:10px 20px 6px;padding:12px 14px;border-radius:12px;background:var(--accent-soft);cursor:pointer;display:grid;grid-template-columns:auto 1fr;gap:2px 12px;align-items:start}
 .village-card .vi{grid-row:1/4;width:34px;height:34px;border-radius:9px;display:grid;place-items:center;background:var(--accent);color:var(--accent-ink)}
 .village-card .vi svg{width:20px;height:20px}
-.village-card b{font-size:.95rem}
+.village-card h2{margin:0;font-size:.95rem;line-height:inherit}
+/* A bar's name is the real button; the rest of the row is a bigger target for mouse and touch */
+.open-bar{background:none;border:0;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
 .village-card .vh{font-size:.8rem;color:var(--muted)}
 .village-card.active{outline:2px solid var(--accent)}
 .pop-village p{margin:0 0 8px}
@@ -158,7 +164,9 @@ h1 em{font-style:normal;color:var(--accent)}
 .filters.collapsed{display:none}
 
 .list{flex:1;overflow-y:auto;min-height:0;padding:6px 0 24px}
-.area-h{position:sticky;top:0;z-index:1;background:var(--panel);padding:12px 20px 6px;font-size:.7rem;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line)}
+.area-wrap{position:sticky;top:var(--stick,0px);z-index:1;margin:0}
+.list button,.list a{scroll-margin-top:calc(var(--stick,0px) + 48px)}  /* keep focused controls clear of the sticky headings */
+.area-h{background:var(--panel);padding:12px 20px 6px;font-size:.7rem;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line)}
 .area-h .dot{width:9px;height:9px;border-radius:50%}
 button.area-h{width:100%;border:0;border-bottom:1px solid var(--line);font:inherit;font-size:.7rem;font-weight:700;letter-spacing:.09em;text-transform:uppercase;cursor:pointer;text-align:left;padding-block:12px}
 button.area-h:hover:not(:disabled){color:var(--ink)}
@@ -167,17 +175,18 @@ button.area-h:disabled{cursor:default;color:var(--muted)}
 .area-h[aria-expanded="true"] .chev{transform:rotate(180deg)}
 button.area-h:disabled .chev{display:none}
 .listbar{display:flex;align-items:center}
+.listbar .to-top{flex:none;background:none;border:0;padding:8px 0 8px 4px;font-size:.8rem;font-weight:600;color:var(--accent);cursor:pointer;white-space:nowrap}
 .areas-all{background:none;border:0;padding:8px 20px;font-size:.8rem;font-weight:600;color:var(--accent);cursor:pointer;white-space:nowrap}
 .venue{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:12px 20px;border-bottom:1px solid var(--line);cursor:pointer}
 .venue:hover{background:var(--bg)}
 .venue.active{background:var(--accent-soft)}
-.venue .vn{font-weight:700;font-size:.95rem;min-width:0}
+.venue .vn{margin:0;font-weight:700;font-size:.95rem;min-width:0}
 .venue .va{grid-column:1;font-size:.8rem;color:var(--muted)}
 .venue .ck{grid-column:1/-1;margin-top:6px;display:flex;flex-direction:column;gap:6px}
 .cname{font-family:var(--display);font-size:1rem;line-height:1.2;color:var(--accent)}
 .cing{font-size:.82rem;color:var(--muted);margin-top:2px}
 .tags{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
-.tag{font-family:var(--mono);font-size:.66rem;padding:1px 6px;border-radius:4px;border:1px solid var(--line);color:var(--muted)}
+.tag{font-size:.7rem;padding:1px 6px;border-radius:4px;border:1px solid var(--line);color:var(--muted)}
 .save{grid-row:1/3;grid-column:2;align-self:start;background:none;border:0;padding:4px;cursor:pointer;color:var(--muted);line-height:0}
 .save svg{width:20px;height:20px}
 .save[aria-pressed="true"]{color:var(--accent)}
@@ -188,21 +197,25 @@ button.area-h:disabled .chev{display:none}
 
 .mapwrap{position:relative;min-width:0;min-height:0}
 #map{position:absolute;inset:0;background:var(--land)}
+#map:not(.maplibregl-map),.no-map #map{display:grid;place-items:center;color:var(--muted)}
+#map>p{margin:0;max-width:36ch}
 .maplibregl-map{font-family:var(--body);background:var(--land)}
 .maplibregl-ctrl-group{background:var(--panel)!important;border:1px solid var(--line);box-shadow:var(--shadow)!important}
 .maplibregl-ctrl-group button{color:var(--ink)}
 .maplibregl-ctrl-group button+button{border-top:1px solid var(--line)!important}
 .maplibregl-ctrl-group button .maplibregl-ctrl-icon{filter:var(--ctrl-filter)}
 .maplibregl-ctrl-attrib{background:color-mix(in srgb,var(--panel) 85%,transparent)!important;color:var(--muted);font-size:10px}
+.maplibregl-ctrl-attrib.maplibregl-compact{color:var(--muted)}
 .maplibregl-ctrl-attrib a{color:var(--muted)!important}
 .maplibregl-ctrl-attrib-button{filter:var(--ctrl-filter)}
-.ecw-popup .maplibregl-popup-content{background:var(--panel);color:var(--ink);box-shadow:var(--shadow);border-radius:12px;padding:14px 16px;min-width:220px;max-width:280px;max-height:min(60vh,420px);overflow-y:auto;font-size:.88rem;line-height:1.4}
+.ecw-popup .maplibregl-popup-content{background:var(--panel);color:var(--ink);box-shadow:var(--shadow);border-radius:12px;padding:14px 16px;min-width:220px;max-width:280px;max-height:min(60vh,420px,var(--pop-max,420px));overflow-y:auto;overscroll-behavior:contain;font-size:.88rem;line-height:1.4}
 .ecw-popup.maplibregl-popup-anchor-bottom .maplibregl-popup-tip,.ecw-popup.maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,.ecw-popup.maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip{border-top-color:var(--panel)}
 .ecw-popup.maplibregl-popup-anchor-top .maplibregl-popup-tip,.ecw-popup.maplibregl-popup-anchor-top-left .maplibregl-popup-tip,.ecw-popup.maplibregl-popup-anchor-top-right .maplibregl-popup-tip{border-bottom-color:var(--panel)}
 .ecw-popup.maplibregl-popup-anchor-left .maplibregl-popup-tip{border-right-color:var(--panel)}
 .ecw-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip{border-left-color:var(--panel)}
 .ecw-popup .maplibregl-popup-close-button{color:var(--muted);font-size:20px;line-height:1;padding:4px 8px;z-index:1}
 .ecw-popup{z-index:3000}
+.ecw-popup .maplibregl-popup-content:focus-visible{outline-offset:-2px}
 .hover-tip{pointer-events:none;z-index:2500}
 .hover-tip .maplibregl-popup-content{background:var(--ink);color:var(--panel);padding:4px 8px;border-radius:6px;font-size:.78rem;font-weight:600;box-shadow:var(--shadow)}
 .hover-tip .maplibregl-popup-tip{display:none}
@@ -214,9 +227,14 @@ button.area-h:disabled .chev{display:none}
 .pop-actions{display:flex;gap:12px;margin-top:10px;font-size:.82rem;font-weight:600}
 .pop-actions a,.pop-actions button{color:var(--accent);background:none;border:0;padding:0;cursor:pointer;text-decoration:none;font-weight:600}
 .legend-key{position:absolute;right:12px;bottom:28px;z-index:500;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:.72rem;color:var(--muted);box-shadow:var(--shadow);display:grid;grid-template-columns:auto auto;gap:3px 10px}
-.legend-key b{font-family:var(--mono);color:var(--ink);font-weight:500}
 .legend-key .lk-pin{display:grid;place-items:center}
 .legend-key .pin{width:9px;height:9px}
+
+/* No map (library blocked, no WebGL2): a note replaces it and the list does the work */
+.no-map #map{padding:16px;text-align:center}
+.no-map .legend-key{display:none}
+.no-map .toast{position:fixed}
+.no-map #toggleList{visibility:hidden}
 
 @media (max-width:760px){
   .app{grid-template-columns:1fr;grid-template-rows:auto 42% auto 1fr;height:100%}
@@ -231,14 +249,50 @@ button.area-h:disabled .chev{display:none}
   .venue,.area-h{padding-inline:16px}
   .village-card{margin-inline:16px}
   .legend-key{display:none}
+  .app.no-map{grid-template-rows:auto auto auto 1fr}
+  .no-map #map{position:static;padding:12px 16px;font-size:.85rem}
+  .pop-photo{height:110px}
   h1{font-size:1.25rem}
+}
+/* Short windows (most phones, or zoomed in): fixed panes would squeeze the list to nothing, so more of the page scrolls.
+   Phones: the whole page scrolls, with the map and the bar above the list staying in view. 900px is taller than any
+   phone's browser window, so the layout doesn't switch when the browser's own bars hide. */
+@media (max-width:760px) and (max-height:900px){
+  :root{--map-h:38vh;--bar-h:37px;--stick:calc(var(--map-h) + var(--bar-h))}
+  @supports (height:1svh){:root{--map-h:38svh}}
+  html,body{height:auto;overflow:visible}
+  .app{display:flex;flex-direction:column;height:auto}
+  .head{order:1;max-height:none;overflow:visible}
+  .mapwrap{order:2;flex:none;position:sticky;top:0;z-index:3;height:var(--map-h)}
+  .listbar{order:3;position:sticky;top:var(--map-h);z-index:2;min-height:var(--bar-h)}
+  .list{order:4;flex:none;overflow:visible}
+  .list-collapsed .mapwrap{height:max(var(--map-h),calc(100vh - 220px))}
+  .list-collapsed .listbar{top:auto;bottom:0}
+  :root .app.map-max .mapwrap{height:100vh}
+  @supports (height:1dvh){:root .app.map-max .mapwrap{height:100dvh}}
+  .app.no-map{--map-h:0px;--stick:var(--bar-h)}
+  .no-map .mapwrap{position:static;height:auto}
+}
+/* Wider but short: the side panel scrolls as one, beside the map. */
+@media (min-width:761px) and (max-height:700px){
+  .rail{--stick:37px;overflow-y:auto;overscroll-behavior:contain}
+  .head{max-height:none;overflow:visible}
+  .listbar{position:sticky;top:0;z-index:2;background:var(--panel);min-height:37px;flex:none}
+  .list{flex:none;overflow:visible}
+}
+/* Windows contrast themes drop backgrounds and shadows, which is all a pin is made of */
+@media (forced-colors:active){
+  .maplibregl-ctrl-group button .maplibregl-ctrl-icon,.maplibregl-ctrl-attrib-button{filter:none}  /* MapLibre swaps in its own icons here */
+  .pin,.village-pin span,.me-dot span,.dot,.hdot,.pin-hit.saved::after{forced-color-adjust:none}
+  .chip[aria-pressed="true"]{forced-color-adjust:none;background:Highlight;color:HighlightText;border-color:Highlight}
+  .venue.active,.village-card.active{outline:3px solid Highlight;outline-offset:-3px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
 <div class="app">
-  <aside class="rail">
+  <main class="rail">
     <div class="head">
       <div class="brand">
         <div>
@@ -247,6 +301,7 @@ button.area-h:disabled .chev{display:none}
           <p class="source"><a class="coffee" href="https://buymeacoffee.com/cbchalmers" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H17"/><path d="M8 2.5v2.5M12 2.5v2.5"/></svg>Found it useful? Buy me a coffee</a></p>
         </div>
       </div>
+      <p class="finished" id="finished" hidden></p>
       <label class="search" for="q">
         <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         <input id="q" type="search" placeholder="Search bars, cocktails, ingredients" autocomplete="off" aria-label="Search bars, cocktails or ingredients">
@@ -254,7 +309,7 @@ button.area-h:disabled .chev{display:none}
       <div class="summary">
         <span id="count" aria-live="polite"></span>
         <span style="display:flex;gap:14px">
-          <button class="linkbtn collapse-toggle" id="toggleFilters" aria-expanded="false">Filters</button>
+          <button class="linkbtn collapse-toggle" id="toggleFilters" aria-expanded="false" aria-controls="filters">Filters</button>
           <button class="linkbtn" id="reset" hidden>Clear filters</button>
         </span>
       </div>
@@ -265,32 +320,43 @@ button.area-h:disabled .chev{display:none}
         <button class="chip saved-toggle" type="button" id="savedOnly" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg>Saved <span class="n">0</span></button>
       </div>
       <div class="filters collapsed" id="filters">
-        <div class="fgroup"><span class="flabel">Cocktail list</span><div class="chips" id="tiers"></div></div>
-        <div class="fgroup"><span class="flabel">Area</span><div class="chips" id="areas"></div></div>
-        <div class="fgroup"><span class="flabel">Base spirit</span><div class="chips" id="spirits"></div></div>
-        <div class="fgroup"><span class="flabel">Style &amp; flavour</span><div class="chips" id="styles"></div></div>
-        <div class="fgroup"><span class="flabel">Leave out</span><div class="chips" id="avoid"></div></div>
-        <div class="fgroup"><span class="flabel">Must have</span><div class="chips" id="feats"></div></div>
+        <div class="fgroup" role="group" aria-labelledby="label-tiers"><span class="flabel" id="label-tiers">Cocktail list</span><div class="chips" id="tiers"></div></div>
+        <div class="fgroup" role="group" aria-labelledby="label-areas"><span class="flabel" id="label-areas">Area</span><div class="chips" id="areas"></div></div>
+        <div class="fgroup" role="group" aria-labelledby="label-spirits"><span class="flabel" id="label-spirits">Base spirit</span><div class="chips" id="spirits"></div></div>
+        <div class="fgroup" role="group" aria-labelledby="label-styles"><span class="flabel" id="label-styles">Style &amp; flavour</span><div class="chips" id="styles"></div></div>
+        <div class="fgroup" role="group" aria-labelledby="label-avoid" aria-describedby="note-avoid"><span class="flabel" id="label-avoid">Leave out</span><div class="chips" id="avoid"></div><span class="fnote" id="note-avoid">Goes by the listed ingredients, so check with the bar if it matters.</span></div>
+        <div class="fgroup" role="group" aria-labelledby="label-feats"><span class="flabel" id="label-feats">Must have</span><div class="chips" id="feats"></div></div>
       </div>
     </div>
-    <div class="listbar"><button type="button" id="toggleList" aria-expanded="true" aria-controls="list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg><span>Hide bar list</span></button><button type="button" id="toggleAreas" class="areas-all">Expand all</button></div>
-    <div class="list" id="list" aria-live="polite"></div>
+    <div class="listbar"><button type="button" id="toggleList" aria-expanded="true" aria-controls="list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg><span>Hide bar list</span></button><button type="button" class="to-top" id="toTop" aria-label="Top: search and filters" hidden>↑ Top</button><button type="button" id="toggleAreas" class="areas-all">Expand all</button></div>
+    <div class="list" id="list" tabindex="-1" aria-live="polite"></div>
     <div class="foot">2026 bars and cocktails from the official <a href="https://www.edinburghcocktailweek.co.uk/signature-cocktails" target="_blank" rel="noopener">Signature</a> and <a href="https://www.edinburghcocktailweek.co.uk/prestige-cocktails" target="_blank" rel="noopener">Prestige</a> lists, read <span id="updated">3 Oct 2026</span>. Cocktail photos © Edinburgh Cocktail Week. Opening hours come from each bar's website or OpenStreetMap and can change during the festival. Ingredient filters go by the listed ingredients, so check with the bar if it matters. Pins are placed from the listed addresses, so check before you walk. Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Made by Chris Chalmers. If it helped your night out, you can <a href="https://buymeacoffee.com/cbchalmers" target="_blank" rel="noopener">buy me a coffee</a>.</div>
-  </aside>
-  <div class="mapwrap">
-    <div id="map" role="application" aria-label="Map of participating bars"></div>
+  </main>
+  <section class="mapwrap" aria-label="Map of participating bars">
+    <div id="map"><p>Loading map…</p></div>
     <div class="toast" id="toast" role="status" hidden></div>
-    <div class="legend-key" aria-label="Tag key">
+    <div class="legend-key" role="group" aria-label="Pin key">
       <span class="lk-pin"><span class="pin" style="--c:var(--muted)"></span></span><span>£6 Signature</span><span class="lk-pin"><span class="pin prestige" style="--c:var(--muted)"></span></span><span>£9 Prestige</span>
-      <b>VE</b><span>Vegan alternative</span><b>AC</b><span>Accessible venue</span><b>DF</b><span>Dogs welcome</span><b>NA</b><span>Non-alcoholic alternative</span>
     </div>
-  </div>
+  </section>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
-<script>
+<script type="module">
 (async () => {
-const [DATA, BASE] = await Promise.all(["data/venues.json", "data/basemap.json"].map(u => fetch(u, { cache: "no-cache" }).then(r => r.json()))); // revalidate so page and data never mismatch
+const getJson = u => fetch(u, { cache: "no-cache" }).then(r => r.json()); // revalidate so page and data never mismatch
+// Only the bar data is essential. The map library and basemap load alongside it, and startMap() adds the map once
+// both arrive; if either fails, the page still works as a list.
+const optional = p => Promise.race([p, new Promise((_, no) => setTimeout(no, 15000, new Error("Timed out")))]).catch(err => { console.error(err); return null; });
+const MAPLIBRE = "https://cdn.jsdelivr.net/npm/maplibre-gl@6.23.1/dist/maplibre-gl"; // same version as the modulepreload link
+// Added here because a stylesheet link in the HTML would hold up the whole page. It goes before our <style>, so our rules win.
+const mapCss = new Promise((yes, no) => {
+  const link = document.createElement("link");
+  link.rel = "stylesheet"; link.href = MAPLIBRE + ".css";
+  link.onload = () => yes(true); link.onerror = () => no(new Error("The map's stylesheet failed to load"));
+  document.querySelector("style").before(link);
+});
+const mapParts = Promise.all([optional(import(MAPLIBRE + ".mjs")), optional(getJson("data/basemap.json")), optional(mapCss)]);
+const DATA = await getJson("data/venues.json");
 const VENUES = DATA.venues, VILLAGE = DATA.village;
 
 const AREAS = [
@@ -327,8 +393,10 @@ const STYLES = [
 ];
 const AVOID = [
   ["egg", "Egg white & foams", /egg|foamer|foaming|\bfoam\b|\bair\b|advocaa?t/i],
-  ["dairy", "Dairy", s => /\bmilk\b|\bcream\b|anglaise|baileys|lassi|advocaa?t|chocolate liqueur|cream liqueur|custard/i.test(s.replace(/(almond|coconut|oat|soy) milk/gi, ""))],
+  ["dairy", "Dairy", s => /\bmilk\b|\bcream\b|anglaise|baileys|\blassi\b|advocaa?t|white chocolate|chocolate liqueur|custard/i.test(s.replace(/(almond|coconut|oat|soy) milk/gi, ""))],
 ];
+// Search ignores case, accents and apostrophes, and treats "whiskey" as "whisky".
+const searchable = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f'’‘`]/g, "").replace(/whiske/g, "whisk");
 const testRe = (re, s) => typeof re === "function" ? re(s) : re.test(s);
 
 // ---- data prep
@@ -342,8 +410,15 @@ VENUES.forEach(v => {
     c.styles = STYLES.filter(([, re]) => re.test(s)).map(([n]) => n);
     c.has = Object.fromEntries(AVOID.map(([k, , re]) => [k, testRe(re, s)]));
   });
-  v.hay = (v.name + " " + v.address + " " + v.area + " " + (v.tier === "prestige" ? "prestige £9 " : "signature £6 ") +
-    v.cocktails.map(c => c.name + " " + c.ingredients).join(" ")).toLowerCase();
+  v.hay = searchable(v.name + " " + v.address + " " + v.area + " " + (v.tier === "prestige" ? "prestige £9 " : "signature £6 ") +
+    v.cocktails.map(c => c.name + " " + c.ingredients).join(" "));
+});
+// Bars at the same address would hide each other's pins, so draw them side by side.
+// Only v.pin moves: distances and directions use the real position.
+const PIN_GAP = 16;          // metres
+VENUES.forEach(v => {
+  const same = VENUES.filter(o => o.lat === v.lat && o.lng === v.lng);
+  v.pin = [v.lng + (same.indexOf(v) - (same.length - 1) / 2) * PIN_GAP / (111320 * Math.cos(v.lat * Math.PI / 180)), v.lat];
 });
 const KEEP_UPPER = new Set(["NQ64", "IV", "OMNI", "IPA", "II", "W", "CC"]);
 const titleCase = s => s.replace(/\S+/g, w => KEEP_UPPER.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
@@ -362,8 +437,12 @@ const store = {
 };
 // Saved bars used to be stored as positions in the signature list; convert those to ids once.
 const sigOrder = VENUES.filter(v => v.tier === "signature");
-const saved = new Set(store.get("ecw-saved", []).map(x => typeof x === "number" ? sigOrder[x]?.id : x).filter(id => byId.has(id)));
-store.set("ecw-saved", [...saved]);
+const savedIds = store.get("ecw-saved", []).map(x => typeof x === "number" ? sigOrder[x]?.id : x).filter(Boolean);
+const saved = new Set(savedIds.filter(id => byId.has(id)));
+// A bar can drop out of one data refresh and return in the next, so keep ids that aren't in the data.
+const savedElsewhere = savedIds.filter(id => !byId.has(id));
+const storeSaved = () => store.set("ecw-saved", [...saved, ...savedElsewhere]);
+storeSaved();
 const state = { q: "", tiers: new Set(), areas: new Set(), spirits: new Set(), styles: new Set(), avoid: new Set(), feats: new Set(), savedOnly: false, sort: "area" };
 const cocktailFiltered = () => state.spirits.size || state.styles.size || state.avoid.size || state.feats.size;
 function cocktailMatches(c) {
@@ -378,13 +457,13 @@ function cocktailMatches(c) {
 function chip(label, opts = {}) {
   const b = document.createElement("button");
   b.className = "chip"; b.type = "button"; b.setAttribute("aria-pressed", "false");
-  b.innerHTML = (opts.color ? `<span class="dot" style="background:${opts.color}"></span>` : "") + esc(label) + (opts.n != null ? ` <span class="n">${opts.n}</span>` : "");
+  b.innerHTML = (opts.color ? `<span class="dot" style="background:${opts.color}"></span>` : "") + (opts.prefix ? `<span class="sr">${opts.prefix} </span>` : "") + esc(label) + (opts.n != null ? ` <span class="n">${opts.n}</span>` : "");
   return b;
 }
 function buildChips(id, items, set, venueHas, color) {
   const el = document.getElementById(id);
   items.forEach(([key, label]) => {
-    const b = chip(label, { n: VENUES.filter(v => venueHas(v, key)).length, color: color && color(key) });
+    const b = chip(label, { n: VENUES.filter(v => venueHas(v, key)).length, color: color && color(key), prefix: id === "avoid" && "Leave out" });
     b.onclick = () => { set.has(key) ? set.delete(key) : set.add(key); b.setAttribute("aria-pressed", set.has(key)); render(); };
     el.appendChild(b);
   });
@@ -405,20 +484,13 @@ refreshSavedCount();
 // ---- map (MapLibre GL: GPU-drawn, so pins, labels and streets move together when zooming or rotating)
 // MapLibre zoom levels are one lower than Leaflet's for the same scale (512px tiles).
 const NAME_ZOOM = 15;        // bar names from here
-const EDINBURGH = [[-3.32, 55.89], [-3.08, 56.02]];
+const EDINBURGH = [[-3.32, 55.87], [-3.08, 56.02]];  // south edge leaves room to show popups for the southernmost bars
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const map = new maplibregl.Map({
-  container: "map",
-  style: { version: 8, glyphs: "fonts/{fontstack}/{range}.pbf", sources: {}, layers: [{ id: "land", type: "background", paint: { "background-color": css("--land") } }] },
-  bounds: [[Math.min(...VENUES.map(v => v.lng)), Math.min(...VENUES.map(v => v.lat))], [Math.max(...VENUES.map(v => v.lng)), Math.max(...VENUES.map(v => v.lat))]],
-  fitBoundsOptions: { padding: 24 },
-  minZoom: 11, maxZoom: 18.5, maxBounds: EDINBURGH, maxPitch: 0, pitchWithRotate: false, touchPitch: false,
-  attributionControl: { compact: true, customAttribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors' },
-});
-if (location.hostname === "localhost") window.ecwMap = map; // handy for poking at the map from the console locally
-map.addControl(new maplibregl.NavigationControl({ showCompass: true, visualizePitch: false }), "top-left");
-// The list and pins don't wait for the map style: the basemap layers attach when MapLibre is ready
-// (it pauses while the tab is hidden, which would otherwise hold up the whole page).
+let maplibregl = null, BASE = null;
+let map = null;              // null until startMap(), and for good if the map can't load
+let mapFailed = false;
+// The pins don't wait for the map style: the basemap layers attach when MapLibre is ready
+// (it pauses while the tab is hidden, which would otherwise hold up the pins).
 let baseReady = false;
 
 // Basemap: delta-encoded OSM geometry from basemap.json → GeoJSON sources
@@ -471,8 +543,6 @@ function setupBase() {
   map.addLayer({ id: "accuracy-edge", type: "line", source: "accuracy", paint: { "line-opacity": 0.5, "line-width": 1 } }, "streets-3");
 
 }
-map.once("load", () => { setupBase(); baseReady = true; styleBase(); updateNames(); sizeClass(); });
-
 function styleBase() {
   if (!baseReady) return;
   const set = (id, prop, v) => map.setPaintProperty(id, prop, v);
@@ -486,14 +556,13 @@ function styleBase() {
   set("venue-names", "text-color", css("--ink")); set("venue-names", "text-halo-color", css("--land")); set("venue-names", "text-halo-width", 1.8);
   set("accuracy", "fill-color", css("--me")); set("accuracy-edge", "line-color", css("--me"));
 }
-const sizeClass = () => map.getContainer().classList.toggle("z-hi", map.getZoom() >= 14);
-map.on("zoom", sizeClass);
+const sizeClass = () => map?.getContainer().classList.toggle("z-hi", map.getZoom() >= 14);
 
 let currentShown = [];
 function updateNames() {
   if (!baseReady) return;
   const rank = v => (v.id === activeId ? 8 : 0) + (saved.has(v.id) ? 4 : 0) + (v.tier === "prestige" ? 2 : 0);
-  map.getSource("venue-names").setData(pointsFC(currentShown.map(v => [{ label: titleCase(v.name), order: -rank(v) }, v.lng, v.lat])));
+  map.getSource("venue-names").setData(pointsFC(currentShown.map(v => [{ label: titleCase(v.name), order: -rank(v) }, ...v.pin])));
 }
 
 // ---- opening hours (always Edinburgh time, wherever the viewer is)
@@ -563,6 +632,7 @@ const photoUrl = (u, w) => u ? `${u}?format=${w}w` : "";
 // ---- distance from the viewer
 let me = null;              // {lat, lng} once located
 let meMarker = null, watchId = null, lastSortedAt = null;
+let locFailing = false;      // the last location update failed; pressing a location button then starts afresh
 const metres = (a, b) => { // haversine
   const R = 6371000, rad = Math.PI / 180, dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
@@ -575,17 +645,16 @@ const distTo = p => me ? metres(me, p) : null;
 // ---- pins: HTML markers (32px tap target around a small dot, so they're easy to hit on touch screens)
 let activeId = null;
 const canHover = matchMedia("(hover: hover)").matches;
-const popup = new maplibregl.Popup({ maxWidth: "300px", offset: 14, focusAfterOpen: false, className: "ecw-popup" });
-let popupFor = null;
-popup.on("close", () => { const id = popupFor; popupFor = null; if (id != null && activeId === id) select(null); });
-const hoverTip = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 12, className: "hover-tip" });
+let popup = null, hoverTip = null;   // made by startMap()
+let popupFor = null, popupFrom = null;  // the open bar, and where it was opened from ("map" or "list")
 function makeMarker(id, lngLat, className, html, label, z = 0) {
   const el = document.createElement("div");
-  el.className = className; el.innerHTML = html; el.setAttribute("role", "button"); el.tabIndex = 0;
+  el.className = className; el.innerHTML = html; el.setAttribute("role", "button");
+  el.tabIndex = -1;  // the list opens every bar too, so 140 pins don't need to be Tab stops
   el.setAttribute("aria-label", label); el.style.zIndex = z; el.dataset.z = z;
   const m = new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat(lngLat);
-  el.addEventListener("click", e => { e.stopPropagation(); select(id, { fromMap: true }); });
-  el.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(id); } });
+  el.addEventListener("click", e => { e.stopPropagation(); select(id, { fromMap: true, focus: true }); });
+  el.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(id, { fromMap: true, focus: true }); } });
   if (canHover) {
     el.addEventListener("mouseenter", () => hoverTip.setLngLat(lngLat).setText(label).addTo(map));
     el.addEventListener("mouseleave", () => hoverTip.remove());
@@ -596,25 +665,33 @@ function makeMarker(id, lngLat, className, html, label, z = 0) {
 const setActive = (m, on) => { const el = m.getElement(); el.classList.toggle("active", on); el.style.zIndex = on ? 1000 : el.dataset.z; };
 const markSaved = id => { const el = markers.get(id)?.getElement(); if (el) el.classList.toggle("saved", saved.has(id)); };
 const onMap = new Set();     // ids of venue pins currently on the map
-const markers = new Map(VENUES.map(v => [v.id, makeMarker(v.id, [v.lng, v.lat], "pin-hit",
-  `<span class="pin${v.tier === "prestige" ? " prestige" : ""}" style="--c:${v.color}"></span>`,
-  titleCase(v.name) + (v.tier === "prestige" ? " · £9 Prestige" : ""), v.tier === "prestige" ? 2 : 1)]));
-
-// Cocktail Village: always on the map, outside the filters
+const markers = new Map();   // filled by startMap()
 const VILLAGE_ID = "village";
-const villageMarker = makeMarker(VILLAGE_ID, [VILLAGE.lng, VILLAGE.lat], "village-pin", `<span>${GLASS_SVG}</span>`, VILLAGE.name, 500).addTo(map);
-markers.set(VILLAGE_ID, villageMarker);
 
-function openPopupFor(id) {
+// The popup sits at the end of the page, so move focus into it, and back again when it closes.
+function closedPopup(id) {
+  if (document.activeElement !== document.body) return;  // focus wasn't in the popup
+  const inList = listEl.querySelector(`[data-id="${id}"] .open-bar`), pin = markers.get(id)?.getElement();
+  (popupFrom === "map" ? pin : inList || pin)?.focus({ preventScroll: true });
+}
+function openPopupFor(id, focus = false) {
   const html = id === VILLAGE_ID ? villagePopupHtml() : popupHtml(byId.get(id));
   popupFor = null; popup.remove();
   popup.setLngLat(markers.get(id).lngLat).setHTML(html).addTo(map);
   popupFor = id;
+  const box = popup.getElement().querySelector(".maplibregl-popup-content");
+  box.setAttribute("role", "dialog"); box.tabIndex = -1;
+  box.setAttribute("aria-label", id === VILLAGE_ID ? VILLAGE.name : titleCase(byId.get(id).name));
+  if (focus) box.focus({ preventScroll: true });
+  popup.getElement().querySelectorAll("details").forEach(d => d.addEventListener("toggle", () => fitPopup()));
+  fitPopup();
   const btn = popup.getElement().querySelector("[data-save]");
   if (btn) btn.onclick = () => { toggleSave(btn.dataset.save); btn.textContent = saved.has(btn.dataset.save) ? "Remove from saved" : "Save bar"; };
 }
 
 const directionsUrl = (name, address) => "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(name + ", " + address + ", Edinburgh") + "&travelmode=walking";
+// The popup normally holds the directions link; without a map it goes in the list.
+const listDirections = (name, address) => !mapFailed ? "" : `<div class="pop-actions" style="grid-column:1/-1"><a href="${directionsUrl(name, address)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Directions ↗</a></div>`;
 const tierBadge = v => v.tier === "prestige" ? `<span class="tier">£9 Prestige</span>` : "";
 const distLine = p => { const d = distTo(p); return d == null ? "" : `<div class="dist">${fmtDist(d)}</div>`; };
 function cocktailHtml(c, dim, inPopup) {
@@ -622,8 +699,8 @@ function cocktailHtml(c, dim, inPopup) {
   const photo = !c.photo ? "" : inPopup
     ? `<figure class="pop-photo"><img src="${photoUrl(c.photo, 500)}" alt="${name}" decoding="async" onerror="this.parentNode.remove()"></figure>`
     : `<img class="thumb" src="${photoUrl(c.photo, 300)}" alt="" width="64" height="84" loading="lazy" decoding="async" onerror="this.remove()">`;
-  return `<div class="ckrow${dim ? " dim" : ""}${c.photo && !inPopup ? " has-thumb" : ""}">${photo}<div class="cktext"><div class="cname">${name}</div><div class="cing">${esc(c.ingredients)}</div>
-    ${c.tags.length ? `<div class="tags">${c.tags.map(t => `<span class="tag"${inPopup ? ` title="${esc(FEATS.find(f => f[0] === t)?.[1] || t)}"` : ""}>${t}</span>`).join("")}</div>` : ""}</div></div>`;
+  return `<div class="ckrow${dim ? " dim" : ""}${c.photo && !inPopup ? " has-thumb" : ""}">${photo}<div class="cktext"><div class="cname">${name}</div>${dim ? `<div class="nomatch">Doesn't match your filters</div>` : ""}<div class="cing">${esc(c.ingredients)}</div>
+    ${c.tags.length ? `<div class="tags">${c.tags.map(t => `<span class="tag">${esc(FEATS.find(f => f[0] === t)?.[1] || t)}</span>`).join("")}</div>` : ""}</div></div>`;
 }
 function popupHtml(v) {
   const dimming = cocktailFiltered();
@@ -650,7 +727,7 @@ function villagePopupHtml() {
 
 function toggleSave(id) {
   saved.has(id) ? saved.delete(id) : saved.add(id);
-  store.set("ecw-saved", [...saved]);
+  storeSaved();
   refreshSavedCount(); markSaved(id);
   if (saved.has(id) && !store.get("ecw-saved-hint", false)) {
     store.set("ecw-saved-hint", true);
@@ -662,7 +739,9 @@ function toggleSave(id) {
 }
 
 // ---- list + filtering
-const listEl = document.getElementById("list");
+const listEl = document.getElementById("list"), railEl = document.querySelector(".rail");
+// What scrolls the list depends on the window's shape (see "Short windows" in the CSS)
+const scroller = () => [listEl, railEl].find(e => getComputedStyle(e).overflowY === "auto") || document.scrollingElement;
 function matches(v) {
   if (state.tiers.size && !state.tiers.has(v.tier)) return false;
   if (state.areas.size && !state.areas.has(v.area)) return false;
@@ -673,33 +752,67 @@ function matches(v) {
 const anyFilter = () => state.q || state.tiers.size || state.areas.size || cocktailFiltered() || state.savedOnly;
 function venueEl(v, dimming) {
   const el = document.createElement("article");
-  el.className = "venue" + (v.id === activeId ? " active" : ""); el.dataset.id = v.id; el.tabIndex = 0;
+  el.className = "venue" + (v.id === activeId ? " active" : ""); el.dataset.id = v.id;
   const d = distTo(v);
-  el.innerHTML = `<div class="vn">${esc(titleCase(v.name))}${tierBadge(v)}</div>
+  const h = state.sort === "near" && me ? "h2" : "h3";  // under an area's h2, unless sorted by distance
+  el.innerHTML = `<${h} class="vn"><button type="button" class="open-bar">${esc(titleCase(v.name))}</button>${tierBadge(v)}</${h}>
     <button class="save" type="button" aria-label="Save ${esc(titleCase(v.name))}" aria-pressed="${saved.has(v.id)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg></button>
     <div class="va">${esc(v.address)}</div>
     ${d != null ? `<div class="dist" style="grid-column:1">${state.sort === "near" ? `<span class="dot" style="background:${v.color}"></span>` : ""}${fmtDist(d)}</div>` : ""}
     <div style="grid-column:1">${hoursLine(v.hours)}</div>
-    <div class="ck">${v.cocktails.map(c => cocktailHtml(c, dimming && !cocktailMatches(c), false)).join("")}</div>`;
+    <div class="ck">${v.cocktails.map(c => cocktailHtml(c, dimming && !cocktailMatches(c), false)).join("")}</div>${listDirections(titleCase(v.name), v.address)}`;
   el.querySelector(".save").onclick = e => { e.stopPropagation(); toggleSave(v.id); };
-  el.onclick = () => select(v.id);
-  el.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(v.id); } };
+  el.onclick = () => select(v.id, { focus: true });
   return el;
 }
 function villageEl() {
   const el = document.createElement("article");
-  el.className = "village-card" + (activeId === VILLAGE_ID ? " active" : ""); el.tabIndex = 0; el.dataset.id = VILLAGE_ID;
+  el.className = "village-card" + (activeId === VILLAGE_ID ? " active" : ""); el.dataset.id = VILLAGE_ID;
   const d = distTo(VILLAGE);
-  el.innerHTML = `<span class="vi">${GLASS_SVG}</span><b>${esc(VILLAGE.name)}</b>
+  el.innerHTML = `<span class="vi">${GLASS_SVG}</span><h2><button type="button" class="open-bar">${esc(VILLAGE.name)}</button></h2>
     <span class="vh">Festival Square · ${esc(VILLAGE.hours.replace(/^Open /, ""))}</span>
     ${hoursLine({ week: VILLAGE.schedule.week }, VILLAGE.schedule)}
-    ${d != null ? `<span class="dist">${fmtDist(d)}</span>` : ""}`;
-  el.onclick = () => select(VILLAGE_ID);
-  el.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(VILLAGE_ID); } };
+    ${d != null ? `<span class="dist">${fmtDist(d)}</span>` : ""}${listDirections("Festival Square", "Lothian Road")}`;
+  el.onclick = () => select(VILLAGE_ID, { focus: true });
   return el;
 }
 const openAreas = new Set();
 let firstRender = true;
+// Only add/remove pins whose visibility changed, so an open popup survives a list rebuild
+function syncPins() {
+  if (!map) return;
+  const keep = new Set(currentShown.map(v => v.id));
+  for (const id of [...onMap]) if (!keep.has(id)) { markers.get(id).remove(); onMap.delete(id); }
+  for (const v of currentShown) if (!onMap.has(v.id)) { const m = markers.get(v.id).addTo(map); onMap.add(v.id); setActive(m, v.id === activeId); markSaved(v.id); }
+  updateNames();
+}
+function fitShown() {
+  if (!map || !currentShown.length) return;
+  const b = new maplibregl.LngLatBounds();
+  currentShown.forEach(v => b.extend([v.lng, v.lat]));
+  map.fitBounds(b, { padding: 40, maxZoom: 15, duration: reduceMotion() ? 0 : 600 });
+}
+// Rebuilding the list destroys the focused element, which would send keyboard users back to the top of the page.
+// Call before a rebuild; the function it returns puts focus back on the same control, or on the list if that's gone.
+function keepListFocus() {
+  const el = document.activeElement;
+  if (!listEl.contains(el) || el === listEl) return () => {};
+  const row = el.closest("[data-id],[data-area]"), { id, area } = row?.dataset || {};
+  const controls = r => [r, ...r.querySelectorAll("a,button")];
+  const i = row ? controls(row).indexOf(el) : -1;
+  return () => {
+    const again = row && [...listEl.children].find(r => r.dataset.id === id && r.dataset.area === area);
+    (again && controls(again)[i] || listEl).focus({ preventScroll: true });
+  };
+}
+// Update "Open now" and similar in place, without rebuilding the list
+function refreshStatuses() {
+  listEl.querySelectorAll("[data-id]").forEach(row => {
+    const html = row.dataset.id === VILLAGE_ID ? hoursLine({ week: VILLAGE.schedule.week }, VILLAGE.schedule) : hoursLine(byId.get(row.dataset.id).hours);
+    const el = row.querySelector(".hours");
+    if (el.outerHTML !== html) el.outerHTML = html;
+  });
+}
 function render({ refit = true } = {}) {
   const shown = VENUES.filter(matches);
   currentShown = shown;
@@ -714,17 +827,14 @@ function render({ refit = true } = {}) {
   if (appEl.classList.contains("list-collapsed")) listBtn.querySelector("span").textContent = `Show bar list (${shown.length})`;
   if (typeof setAllLabel === "function" && areasBtn) setAllLabel();
   refreshFilterButton();
-  // Only add/remove pins whose visibility changed, so an open popup survives a list rebuild
-  const keep = new Set(shown.map(v => v.id));
-  for (const id of [...onMap]) if (!keep.has(id)) { markers.get(id).remove(); onMap.delete(id); }
-  for (const v of shown) if (!onMap.has(v.id)) { const m = markers.get(v.id).addTo(map); onMap.add(v.id); setActive(m, v.id === activeId); markSaved(v.id); }
-  updateNames();
-  const scrollTop = listEl.scrollTop;
+  syncPins();
+  const scrolls = scroller(), scrollTop = scrolls.scrollTop, restoreFocus = keepListFocus();
   listEl.innerHTML = "";
   const frag = document.createDocumentFragment();
   if (!anyFilter()) frag.appendChild(villageEl());
   if (!shown.length) {
     listEl.innerHTML = `<div class="empty">No bars match these filters.<br><button class="linkbtn" onclick="resetAll()">Clear filters</button></div>`;
+    restoreFocus();
     return;
   }
   if (state.sort === "near" && me) {
@@ -740,32 +850,52 @@ function render({ refit = true } = {}) {
       h.innerHTML = `<span class="dot" style="background:${col}"></span>${esc(a)} · ${vs.length}<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
       h.onclick = () => { openAreas.has(a) ? openAreas.delete(a) : openAreas.add(a); render({ refit: false }); };
       if (anyFilter()) h.disabled = true;
-      frag.appendChild(h);
+      const wrap = document.createElement("h2");
+      wrap.className = "area-wrap"; wrap.dataset.area = a; wrap.appendChild(h);
+      frag.appendChild(wrap);
       if (open) vs.forEach(v => frag.appendChild(venueEl(v, dimming)));
     });
   }
   listEl.appendChild(frag);
-  if (!refit) { listEl.scrollTop = scrollTop; return; }
-  if (!firstRender && shown.length) {
-    const b = new maplibregl.LngLatBounds();
-    shown.forEach(v => b.extend([v.lng, v.lat]));
-    map.fitBounds(b, { padding: 40, maxZoom: 15, duration: reduceMotion() ? 0 : 600 });
-  }
+  restoreFocus();
+  if (!refit) { scrolls.scrollTop = scrollTop; return; }
+  if (!firstRender) fitShown();
   firstRender = false;
 }
-function select(id, { fromMap = false } = {}) {
+// On phones the map can be shorter than a popup: cap the popup to the map's height (less its pin, tip and margins),
+// then move the map just enough to show all of it.
+const POP_MARGIN = 8;
+const capPopup = () => map.getContainer().style.setProperty("--pop-max", Math.max(120, map.getContainer().clientHeight - 56) + "px");
+function fitPopup(retries = 2) {
+  const el = popup.getElement();
+  if (!popup.isOpen() || !el) return;
+  const m = map.getContainer().getBoundingClientRect(), p = el.getBoundingClientRect();
+  const shift = (lo, hi, min, max) => lo < min + POP_MARGIN ? lo - min - POP_MARGIN : hi > max - POP_MARGIN ? hi - max + POP_MARGIN : 0;
+  const dx = shift(p.left, p.right, m.left, m.right), dy = shift(p.top, p.bottom, m.top, m.bottom);
+  if (!dx && !dy) return;
+  const id = popupFor;
+  map.panBy([dx, dy], { duration: reduceMotion() ? 0 : 250 });
+  // MapLibre can flip the popup to another side of its pin during the move, so check again afterwards
+  if (retries) map.once("idle", () => { if (popupFor === id) fitPopup(retries - 1); });
+}
+// focus: move keyboard focus into the popup (only when the visitor chose the bar just now)
+function select(id, { fromMap = false, focus = false } = {}) {
   const prev = activeId; activeId = id;
   if (prev != null && markers.get(prev)) setActive(markers.get(prev), false);
   listEl.querySelectorAll(".active").forEach(e => e.classList.remove("active"));
   if (id == null) return;
-  const m = markers.get(id); setActive(m, true); updateNames();
+  const m = markers.get(id); if (m) setActive(m, true);
+  updateNames();
   const v = byId.get(id);
   if (v && state.sort === "area" && !anyFilter() && !openAreas.has(v.area)) { openAreas.add(v.area); render({ refit: false }); setAllLabel(); }
   const el = listEl.querySelector(`[data-id="${id}"]`);
-  if (el) { el.classList.add("active"); if (fromMap) el.scrollIntoView({ block: "nearest", behavior: reduceMotion() ? "auto" : "smooth" }); }
-  if (fromMap) { openPopupFor(id); return; }
+  if (el) { el.classList.add("active"); if (fromMap && scroller() !== document.scrollingElement) el.scrollIntoView({ block: "nearest", behavior: reduceMotion() ? "auto" : "smooth" }); }
+  if (!map) return;
+  popupFrom = fromMap ? "map" : "list";
+  if (fromMap) { openPopupFor(id, focus); return; }
+  const focused = document.activeElement;
   map.flyTo({ center: m.lngLat, zoom: Math.max(map.getZoom(), 15), duration: reduceMotion() ? 0 : 500 });
-  map.once("moveend", () => { if (activeId === id) openPopupFor(id); });
+  map.once("moveend", () => { if (activeId === id) openPopupFor(id, focus && [focused, document.body].includes(document.activeElement)); });
 }
 window.resetAll = function () {
   state.q = ""; document.getElementById("q").value = "";
@@ -774,7 +904,7 @@ window.resetAll = function () {
   render();
 };
 document.getElementById("reset").onclick = resetAll;
-let qT; document.getElementById("q").addEventListener("input", e => { clearTimeout(qT); qT = setTimeout(() => { state.q = e.target.value.trim().toLowerCase(); render(); }, 150); });
+let qT; document.getElementById("q").addEventListener("input", e => { clearTimeout(qT); qT = setTimeout(() => { state.q = searchable(e.target.value).trim(); render(); }, 150); });
 const ft = document.getElementById("toggleFilters"), filtersEl = document.getElementById("filters");
 function refreshFilterButton() {
   const n = state.tiers.size + state.areas.size + state.spirits.size + state.styles.size + state.avoid.size + state.feats.size;
@@ -788,7 +918,8 @@ ft.onclick = () => { filtersEl.classList.toggle("collapsed"); refreshFilterButto
 const toastEl = document.getElementById("toast");
 let toastT;
 function toast(msg) { toastEl.textContent = msg; toastEl.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => toastEl.hidden = true, 6000); }
-// One-button map control in MapLibre's control style
+// One-button map control in MapLibre's control style; startMap() adds them to the map
+const controls = [];
 function buttonControl(className, html, label, onClick, position) {
   const wrap = document.createElement("div");
   wrap.className = "maplibregl-ctrl maplibregl-ctrl-group";
@@ -796,24 +927,26 @@ function buttonControl(className, html, label, onClick, position) {
   btn.type = "button"; btn.className = className; btn.innerHTML = html; btn.title = label; btn.setAttribute("aria-label", label);
   btn.addEventListener("click", onClick);
   wrap.appendChild(btn);
-  map.addControl({ onAdd: () => wrap, onRemove: () => wrap.remove() }, position);
+  controls.push([{ onAdd: () => wrap, onRemove: () => wrap.remove() }, position]);
   return { btn };
 }
 const locateCtl = buttonControl("locate-btn",
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>`,
-  "Show my location", () => me ? map.flyTo({ center: [me.lng, me.lat], zoom: Math.max(map.getZoom(), 15) }) : locate(), "top-left");
-// The built-in compass (in the zoom control) resets north; say how to rotate on its tooltip
-const compassBtn = map.getContainer().querySelector(".maplibregl-ctrl-compass");
-if (compassBtn) compassBtn.title = canHover ? "Reset to north (right-click drag or Ctrl + drag to rotate)" : "Reset to north (twist with two fingers to rotate)";
+  "Show my location", () => { if (me) map.flyTo({ center: [me.lng, me.lat], zoom: Math.max(map.getZoom(), 15) }); locate(); }, "top-left");
 const sortArea = document.getElementById("sortArea"), sortNear = document.getElementById("sortNear");
 function setSort(s) {
   state.sort = s;
   sortArea.setAttribute("aria-pressed", s === "area"); sortNear.setAttribute("aria-pressed", s === "near");
   render({ refit: false });
-  listEl.scrollTop = 0;
+  const scrolls = scroller();
+  scrolls.scrollTop = scrolls === listEl ? 0 : Math.min(scrolls.scrollTop, headEl.offsetHeight);
 }
+// When the header has scrolled away, offer a way back to search and filters
+const headEl = document.querySelector(".head"), toTop = document.getElementById("toTop");
+new IntersectionObserver(([e]) => { toTop.hidden = e.isIntersecting || appEl.classList.contains("map-max"); }).observe(headEl);
+toTop.onclick = () => { scroller().scrollTo({ top: 0, behavior: reduceMotion() ? "auto" : "smooth" }); document.getElementById("toggleFilters").focus({ preventScroll: true }); };
 sortArea.onclick = () => setSort("area");
-sortNear.onclick = () => { if (me) setSort("near"); else { state.sort = "near"; locate(); } };
+sortNear.onclick = () => { if (me) setSort("near"); else state.sort = "near"; locate(); };
 // Accuracy circle as a 48-sided polygon (metres → degrees around the point)
 function circle(c, r) {
   const pts = [];
@@ -823,32 +956,45 @@ function circle(c, r) {
   }
   return { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [pts] } };
 }
+const inCity = () => me.lng > EDINBURGH[0][0] && me.lng < EDINBURGH[1][0] && me.lat > EDINBURGH[0][1] && me.lat < EDINBURGH[1][1];
+const centreOnMe = () => map?.flyTo({ center: [me.lng, me.lat], zoom: Math.max(map.getZoom(), 14.5), duration: reduceMotion() ? 0 : 600 });
+function drawMe() {
+  if (!map || !me) return;
+  if (!meMarker) {
+    const el = document.createElement("div"); el.className = "me-dot"; el.innerHTML = "<span></span>"; el.style.zIndex = 2000;
+    meMarker = new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat([me.lng, me.lat]).addTo(map);
+  } else meMarker.setLngLat([me.lng, me.lat]);
+  if (baseReady) map.getSource("accuracy").setData(circle(me, me.accuracy));
+}
+function stopLocating() { navigator.geolocation.clearWatch(watchId); watchId = null; }
+// Start following the visitor's location. Does nothing if that's already working.
 function locate() {
   if (!("geolocation" in navigator)) { toast("This browser can't share your location."); return; }
-  if (watchId != null) return;
+  if (watchId != null && !locFailing) return;
+  if (watchId != null) stopLocating();
+  locFailing = false;
   locateCtl.btn.classList.add("busy");
   let first = true;
   watchId = navigator.geolocation.watchPosition(pos => {
+    locFailing = false;
     locateCtl.btn.classList.remove("busy"); locateCtl.btn.classList.add("on");
-    me = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-    if (!meMarker) {
-      const el = document.createElement("div"); el.className = "me-dot"; el.innerHTML = "<span></span>"; el.style.zIndex = 2000;
-      meMarker = new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat([me.lng, me.lat]).addTo(map);
-    } else meMarker.setLngLat([me.lng, me.lat]);
-    if (baseReady) map.getSource("accuracy").setData(circle(me, pos.coords.accuracy));
+    me = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy };
+    drawMe();
     if (first) {
       first = false; lastSortedAt = me;
-      const inCity = me.lng > EDINBURGH[0][0] && me.lng < EDINBURGH[1][0] && me.lat > EDINBURGH[0][1] && me.lat < EDINBURGH[1][1];
-      if (inCity) map.flyTo({ center: [me.lng, me.lat], zoom: Math.max(map.getZoom(), 14.5), duration: reduceMotion() ? 0 : 600 });
+      if (inCity()) centreOnMe();
       else toast("You look to be outside central Edinburgh. Distances are measured from where you are.");
       setSort("near");
     } else if (metres(me, lastSortedAt) > 30) {
       lastSortedAt = me; render({ refit: false });  // re-sort as you walk, without moving the map
     }
   }, err => {
-    locateCtl.btn.classList.remove("busy");
-    navigator.geolocation.clearWatch(watchId); watchId = null;
+    locateCtl.btn.classList.remove("busy", "on");
+    // Once we've had a location, keep watching through a temporary failure (common indoors): it often recovers by itself
+    if (err.code === 1 || !me) stopLocating();
     if (!me) setSort("area");
+    if (locFailing) return;  // already said so
+    locFailing = watchId != null;
     toast(err.code === 1
       ? "Location is turned off for this site. Allow it in your browser settings to see distances."
       : "Couldn't find your location just now. Try again in a moment.");
@@ -864,10 +1010,14 @@ function setMaximised(on) {
   appEl.classList.toggle("map-max", on);
   maxCtl.btn.innerHTML = on ? MIN_ICON : MAX_ICON;
   maxCtl.btn.title = on ? "Exit full map (Esc)" : "Maximise map"; maxCtl.btn.setAttribute("aria-label", maxCtl.btn.title);
-  requestAnimationFrame(() => map.resize());
+  requestAnimationFrame(() => map?.resize());
 }
 setMaximised(false);
-document.addEventListener("keydown", e => { if (e.key === "Escape" && appEl.classList.contains("map-max")) setMaximised(false); });
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape" || e.target.id === "q") return;  // Escape in the search box clears it
+  if (popup?.isOpen()) popup.remove();
+  else if (appEl.classList.contains("map-max")) setMaximised(false);
+});
 
 // ---- collapse the bar list
 const listBtn = document.getElementById("toggleList");
@@ -876,7 +1026,7 @@ function setListCollapsed(on) {
   listBtn.setAttribute("aria-expanded", !on);
   listBtn.querySelector("span").textContent = on ? `Show bar list (${currentShown.length})` : "Hide bar list";
   if (typeof areasBtn !== "undefined") setAllLabel();
-  requestAnimationFrame(() => map.resize());
+  requestAnimationFrame(() => map?.resize());
 }
 listBtn.onclick = () => setListCollapsed(!appEl.classList.contains("list-collapsed"));
 const areasBtn = document.getElementById("toggleAreas");
@@ -889,14 +1039,70 @@ areasBtn.onclick = () => {
   render({ refit: false });
 };
 
+// ---- once the festival is over, say so and give the next dates
+const NEXT_FESTIVAL = "1–10 October 2027";  // from edinburghcocktailweek.co.uk; update with each year's data
+function showFinished() {
+  const { end } = VILLAGE.schedule, el = document.getElementById("finished");
+  if (!el.hidden || londonNow().date <= end) return;
+  el.innerHTML = `<b>The ${end.slice(0, 4)} festival has finished.</b> The next one is ${NEXT_FESTIVAL}. Bars and prices here are from ${end.slice(0, 4)}.`;
+  el.hidden = false;
+}
+
+// ---- add the map to the page, which already works as a list
+function startMap() {
+  const box = document.getElementById("map");
+  box.innerHTML = "";
+  map = new maplibregl.Map({
+    container: "map",
+    style: { version: 8, glyphs: "fonts/{fontstack}/{range}.pbf", sources: {}, layers: [{ id: "land", type: "background", paint: { "background-color": css("--land") } }] },
+    bounds: [[Math.min(...VENUES.map(v => v.lng)), Math.min(...VENUES.map(v => v.lat))], [Math.max(...VENUES.map(v => v.lng)), Math.max(...VENUES.map(v => v.lat))]],
+    fitBoundsOptions: { padding: 24 },
+    minZoom: 11, maxZoom: 18.5, maxBounds: EDINBURGH, maxPitch: 0, pitchWithRotate: false, touchPitch: false,
+    attributionControl: { compact: true, customAttribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors' },
+  });
+  if (location.hostname === "localhost") window.ecwMap = map; // handy for poking at the map from the console locally
+  map.addControl(new maplibregl.NavigationControl({ showCompass: true, visualizePitch: false }), "top-left");
+  controls.forEach(c => map.addControl(...c));
+  // The built-in compass (in the zoom control) resets north; say how to rotate on its tooltip
+  box.querySelector(".maplibregl-ctrl-compass").title = canHover ? "Reset to north (right-click drag or Ctrl + drag to rotate)" : "Reset to north (twist with two fingers to rotate)";
+  popup = new maplibregl.Popup({ maxWidth: "300px", offset: 14, focusAfterOpen: false, className: "ecw-popup" });
+  popup.on("close", () => { const id = popupFor; popupFor = null; if (id == null) return; if (activeId === id) select(null); closedPopup(id); });
+  hoverTip = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 12, className: "hover-tip" });
+  VENUES.forEach(v => markers.set(v.id, makeMarker(v.id, v.pin, "pin-hit",
+    `<span class="pin${v.tier === "prestige" ? " prestige" : ""}" style="--c:${v.color}"></span>`,
+    titleCase(v.name) + (v.tier === "prestige" ? " · £9 Prestige" : ""), v.tier === "prestige" ? 2 : 1)));
+  // Cocktail Village: always on the map, outside the filters
+  markers.set(VILLAGE_ID, makeMarker(VILLAGE_ID, [VILLAGE.lng, VILLAGE.lat], "village-pin", `<span>${GLASS_SVG}</span>`, VILLAGE.name, 500).addTo(map));
+  capPopup();
+  map.on("resize", () => { capPopup(); fitPopup(); });
+  map.on("zoom", sizeClass);
+  map.once("load", () => { setupBase(); baseReady = true; styleBase(); updateNames(); drawMe(); });
+  sizeClass();
+  // Catch up with anything done while the map was loading
+  syncPins(); drawMe();
+  if (activeId != null) select(activeId);
+  else if (me && inCity()) centreOnMe();
+  else if (anyFilter()) fitShown();
+}
+function showNoMap(message) {
+  map = null; mapFailed = true; markers.clear(); onMap.clear();
+  appEl.classList.add("no-map");
+  document.getElementById("map").innerHTML = `<p>${message} The bar list still works.</p>`;
+  render({ refit: false });  // adds a directions link to each bar
+}
+
 // ---- boot
+showFinished();
 render();
-styleBase(); sizeClass();
 setListCollapsed(false);
 // keep "Open now" statuses current
-setInterval(() => render({ refit: false }), 5 * 60 * 1000);
+setInterval(() => { showFinished(); refreshStatuses(); }, 5 * 60 * 1000);
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", styleBase);
 new MutationObserver(styleBase).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+let cssReady;
+[maplibregl, BASE, cssReady] = await mapParts;
+if (!maplibregl || !BASE || !cssReady) showNoMap("The map failed to load. Refresh the page to try again.");
+else try { startMap(); } catch (err) { console.error(err); showNoMap("This browser can't show the map."); } // e.g. no WebGL2
 })().catch(err => {
   document.getElementById("list").innerHTML = `<div class="empty">The bar list failed to load. Refresh the page to try again.</div>`;
   console.error(err);

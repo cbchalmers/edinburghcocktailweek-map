@@ -1,4 +1,5 @@
 .DS_Store
 .vercel
+.wrangler
 __pycache__/
 *.pyc
