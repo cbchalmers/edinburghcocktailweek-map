@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-An unofficial interactive map of Edinburgh Cocktail Week 2026: the bars on the £6 Signature and £9 Prestige cocktail lists, plus the Cocktail Village. It's a static site with no build step and no package manager. Its address is https://ecw-map.cbchalmers.workers.dev on Cloudflare Workers, and each push to `main` deploys to production. Until the move from Vercel is finished, Vercel deploys from `main` too; see Hosting.
+An unofficial interactive map of Edinburgh Cocktail Week 2026: the bars on the £6 Signature and £9 Prestige cocktail lists, plus the Cocktail Village. It's a static site with no build step and no package manager. Its address is https://ecw-map.cbchalmers.workers.dev on Cloudflare Workers, and each push to `main` deploys to production. The old Vercel address only redirects there; see Hosting.
 
 The repo is public at https://github.com/cbchalmers/edinburghcocktailweek-map. Its GitHub description, website link and topics are set with `gh repo edit`, not in files. Everything committed is public, so keep secrets, personal paths and local tooling config out of it; the local `.claude/` folder is excluded via `.git/info/exclude`.
 
@@ -22,7 +22,7 @@ The scripts use only the Python standard library and run on Python 3.14; on macO
 
 The whole app is `public/index.html`: inline CSS, then one inline module script (`type="module"`) wrapped in an async IIFE. The IIFE loads `data/venues.json` and shows the list straight away; `startMap()` adds the map once `data/basemap.json` and the map library arrive. The map is MapLibre GL JS 6.23.1, loaded with a dynamic `import()` from jsDelivr; it loads its own worker file from there. The version is pinned in two places in `index.html` (the `modulepreload` link and the `MAPLIBRE` constant), which must match. v6 needs WebGL2. `public/` is served as-is.
 
-**Hosting**: `wrangler.jsonc` configures an assets-only Cloudflare Worker (no script), deployed from GitHub by Workers Builds with `npx wrangler deploy`. Its `name` must match the Worker's name in the dashboard, or builds fail. Response headers are in `public/_headers`. `vercel.json` stays until the Vercel site is retired; until then, make header changes in both files. Saved bars are in `localStorage`, so they don't carry over to a new address.
+**Hosting**: `wrangler.jsonc` configures an assets-only Cloudflare Worker (no script), deployed from GitHub by Workers Builds with `npx wrangler deploy`. Its `name` must match the Worker's name in the dashboard, or builds fail. Response headers are in `public/_headers`. `vercel.json` only redirects the old `edinburghcocktailweek-map.vercel.app` address to the Worker. Don't remove it while the Vercel project is still connected to this repo, or the next push brings the old site back. Saved bars are in `localStorage`, so they don't carry over to a new address.
 
 MapLibre replaced Leaflet + leaflet-rotate because that plugin made the canvas basemap drift away from the pins while zooming and rotating. MapLibre zoom levels are one lower than Leaflet's for the same scale.
 

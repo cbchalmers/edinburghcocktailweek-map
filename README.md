@@ -38,7 +38,7 @@ scripts/
   hours_manual.json   opening hours researched from bars' own websites (wins over OpenStreetMap)
   build_basemap.py    fetch OSM data via Overpass → basemap.json
 wrangler.jsonc        Cloudflare Workers config: serves public/ as-is
-vercel.json           the same for Vercel, until the move to Cloudflare is finished
+vercel.json           redirects the old Vercel address to Cloudflare
 ```
 
 ## Run locally
@@ -73,7 +73,7 @@ python3.14 scripts/build_basemap.py
 
 ## Deploy
 
-The site is moving from Vercel to Cloudflare Workers (static assets only, no
+The site runs on Cloudflare Workers (static assets only, no
 Worker script). To set it up in the Cloudflare dashboard:
 
 1. Go to Workers & Pages → Create application and connect this GitHub repo.
@@ -81,8 +81,8 @@ Worker script). To set it up in the Cloudflare dashboard:
 3. Leave the build command empty and keep the deploy command as
    `npx wrangler deploy`.
 
-Each push to `main` then deploys. Until the move is finished, Vercel deploys
-from `main` too, using `vercel.json`.
+Each push to `main` then deploys. The site used to be on
+Vercel; `vercel.json` redirects the old address here.
 
 ## Support
 
