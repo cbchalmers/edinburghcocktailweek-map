@@ -894,8 +894,11 @@ function select(id, { fromMap = false, focus = false } = {}) {
   popupFrom = fromMap ? "map" : "list";
   if (fromMap) { openPopupFor(id, focus); return; }
   const focused = document.activeElement;
-  map.flyTo({ center: m.lngLat, zoom: Math.max(map.getZoom(), 15), duration: reduceMotion() ? 0 : 500 });
+  // Listen before moving: with reduced motion the map jumps, and "moveend" fires inside flyTo(). Stop any earlier move first,
+  // so its "moveend" isn't taken for this one.
+  map.stop();
   map.once("moveend", () => { if (activeId === id) openPopupFor(id, focus && [focused, document.body].includes(document.activeElement)); });
+  map.flyTo({ center: m.lngLat, zoom: Math.max(map.getZoom(), 15), duration: reduceMotion() ? 0 : 500 });
 }
 window.resetAll = function () {
   state.q = ""; document.getElementById("q").value = "";
