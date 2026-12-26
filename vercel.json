@@ -4,6 +4,7 @@
   "buildCommand": null,
   "outputDirectory": "public",
   "redirects": [
+    { "source": "/", "destination": "https://ecw-map.cbchalmers.workers.dev/", "permanent": false },
     { "source": "/:path*", "destination": "https://ecw-map.cbchalmers.workers.dev/:path*", "permanent": false }
   ]
 }
